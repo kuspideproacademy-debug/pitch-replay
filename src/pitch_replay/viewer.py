@@ -8,14 +8,15 @@ from .tracking import Clip
 
 
 def run_viewer(
-    clip: Clip, opts: RenderOptions | None = None, max_frames: int | None = None
+    clip: Clip, opts: RenderOptions | None = None, max_frames: int | None = None,
+    player_identities: dict | None = None,
 ) -> None:
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     import pygame
 
     opts = opts if opts is not None else RenderOptions()
     playback = Playback(clip.meta.n_frames, clip.meta.fps)
-    renderer = Renderer(clip)
+    renderer = Renderer(clip, player_identities=player_identities)
     pygame.display.init()
     try:
         screen = pygame.display.set_mode((opts.width, opts.height), pygame.RESIZABLE)
