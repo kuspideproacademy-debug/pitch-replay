@@ -315,7 +315,7 @@ class PitchReplayApp:
             return
         self._set_status("Reproduciendo. Cierra la ventana del visor para volver.")
         try:
-            run_viewer(self.clip)
+            run_viewer(self.clip, player_identities=self.player_identities)
             self._set_status("Reproducción finalizada.")
         except Exception as exc:
             messagebox.showerror("Error de reproducción", str(exc), parent=self.root)
