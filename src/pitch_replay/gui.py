@@ -30,6 +30,7 @@ class PitchReplayApp:
         self.clip_path: Path | None = None
         self.player_identities: dict[str, dict[str, str]] = {}
         self.tactical_annotations: list[dict] = []
+        self.video_annotations: dict = {}
         self.video_path: Path | None = None
         self.calibration_path: Path | None = None
         self.events: queue.Queue = queue.Queue()
@@ -85,6 +86,7 @@ class PitchReplayApp:
             ("Identificar jugadores", self.manage_players),
             ("Plantillas de equipos", self.manage_team_rosters),
             ("Editor táctico", self.open_tactical_editor),
+            ("Anotar vídeo original", self.open_video_tactical_editor),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
@@ -331,10 +333,9 @@ class PitchReplayApp:
         if self.clip_path is None:
             return
         path = self.clip_path / "players.json"
-        if not path.exists():
-            return
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+        if path.exists():
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
             if payload.get("version") != 1 or not isinstance(payload.get("players"), dict):
                 raise ValueError("Formato de players.json no compatible.")
             valid_ids = {str(track_id) for track_id in summary(self.clip)["tracks"]}
@@ -346,6 +347,15 @@ class PitchReplayApp:
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             messagebox.showwarning("Identificaciones no cargadas", f"No se ha podido leer players.json: {exc}", parent=self.root)
         self.tactical_annotations = []
+        self.video_annotations = {}
+        video_annotation_path = self.clip_path / "video_annotations.json"
+        if video_annotation_path.exists():
+            try:
+                video_payload = json.loads(video_annotation_path.read_text(encoding="utf-8"))
+                if video_payload.get("version") == 1 and isinstance(video_payload.get("annotations"), list):
+                    self.video_annotations = video_payload
+            except (OSError, ValueError, TypeError) as exc:
+                messagebox.showwarning("Anotaciones de vídeo no cargadas", str(exc), parent=self.root)
         annotation_path = self.clip_path / "annotations.json"
         if annotation_path.exists():
             try:
@@ -781,6 +791,34 @@ class PitchReplayApp:
             self._set_status(f"Anotaciones tácticas guardadas: {len(self.tactical_annotations)}")
         except OSError as exc:
             messagebox.showerror("No se pudieron guardar las anotaciones", str(exc), parent=self.root)
+    def open_video_tactical_editor(self):
+        if not self._require_clip():
+            return
+        if self.clip_path is None:
+            messagebox.showinfo("Guarda primero el análisis", "Las anotaciones se guardan junto al análisis.", parent=self.root)
+            return
+        source = self.video_path or (Path(self.clip.meta.source_video) if self.clip.meta.source_video else None)
+        if source is None or not source.is_file():
+            selected = filedialog.askopenfilename(title="Selecciona el vídeo original", parent=self.root,
+                filetypes=[("Vídeos", "*.mp4 *.mov *.mkv *.avi"), ("Todos", "*.*")])
+            if not selected:
+                return
+            source = Path(selected)
+        try:
+            from .video_tactical import VideoTacticalEditor
+            editor = VideoTacticalEditor(self.root, source, self.video_annotations.get("annotations", []))
+            self.root.wait_window(editor.window)
+            if editor.result is None:
+                return
+            self.video_annotations = editor.result
+            self.video_path = source
+            target = self.clip_path / "video_annotations.json"
+            temporary = target.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(self.video_annotations, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+            temporary.replace(target)
+            self._set_status(f"Anotaciones sobre vídeo guardadas: {len(self.video_annotations['annotations'])}")
+        except Exception as exc:
+            messagebox.showerror("No se pudo abrir el editor de vídeo", str(exc), parent=self.root)
     def show_stats(self):
         if not self._require_clip():
             return
@@ -897,8 +935,14 @@ class PitchReplayApp:
             return
         clip = self.clip
         destination = Path(output)
+        include_source = bool(self.video_annotations.get("annotations")) and messagebox.askyesno("Exportación de vídeo", "¿Quieres incluir el vídeo original anotado junto al análisis táctico?", parent=self.root)
+        source = self.video_path or (Path(clip.meta.source_video) if clip.meta.source_video else None)
+        if include_source and (source is None or not source.is_file()):
+            messagebox.showwarning("Vídeo original no disponible", "Selecciona o calibra el vídeo original antes de exportar.", parent=self.root)
+            return
+        options = RenderOptions(width=3840, height=1080) if include_source else RenderOptions()
         self._run_background(
-            lambda: render_video(clip, destination, RenderOptions(), player_identities=self.player_identities, tactical_annotations=self.tactical_annotations),
+            lambda: render_video(clip, destination, options, side_by_side=include_source, video=source if include_source else None, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations, video_annotations=self.video_annotations.get("annotations", []) if include_source else None),
             f"Vídeo exportado: {destination}",
         )
 
