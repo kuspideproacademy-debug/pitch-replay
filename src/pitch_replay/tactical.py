@@ -45,6 +45,7 @@ class TacticalEditor:
 
         self.canvas = tk.Canvas(self.window, width=936, height=506, bg="#0C151C", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=10, pady=4)
+        self.canvas.bind("<Configure>", lambda _event: self._redraw())
         self.canvas.bind("<ButtonPress-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._motion)
         self.canvas.bind("<ButtonRelease-1>", self._release)
@@ -57,6 +58,7 @@ class TacticalEditor:
         ttk.Button(bottom, text="Eliminar seleccionada", command=self._delete).pack(side="left", padx=5)
         ttk.Button(bottom, text="Guardar anotaciones", command=self._save).pack(side="right")
         ttk.Button(bottom, text="Cancelar", command=self.window.destroy).pack(side="right", padx=8)
+        self.window.update_idletasks()
         self._redraw()
 
     def _pitch_box(self):
