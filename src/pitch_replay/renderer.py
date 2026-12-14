@@ -76,8 +76,9 @@ class _TrackSamples:
 
 
 class Renderer:
-    def __init__(self, clip: Clip):
+    def __init__(self, clip: Clip, player_identities: dict | None = None):
         self.clip = clip
+        self.player_identities = player_identities or {}
         self.colours = display_colours(
             {"home": clip.meta.home.colour, "away": clip.meta.away.colour}
         )
