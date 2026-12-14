@@ -1,3 +1,7 @@
+param(
+    [switch]$IncludeExtraction
+)
+
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $RepoRoot
@@ -12,9 +16,32 @@ if (-not (Test-Path $Python)) {
     throw "No se ha podido crear el entorno virtual de Windows en .venv."
 }
 
-uv pip install --python $Python -e . pyinstaller
+if ($IncludeExtraction) {
+    uv pip install --python $Python -e ".[extract]" pyinstaller
+} else {
+    uv pip install --python $Python -e . pyinstaller
+}
+
 $PyInstaller = Join-Path $RepoRoot ".venv\Scripts\pyinstaller.exe"
-& $PyInstaller --noconfirm --clean --name PitchReplay --windowed --paths (Join-Path $RepoRoot "src") --collect-all pygame --collect-all skia --collect-all kloppy --collect-all pyarrow --collect-all imageio_ffmpeg (Join-Path $PSScriptRoot "gui_entrypoint.py")
+$PyInstallerArgs = @(
+    "--noconfirm", "--clean", "--name", "PitchReplay", "--windowed",
+    "--paths", (Join-Path $RepoRoot "src"),
+    "--collect-all", "pygame",
+    "--collect-all", "skia",
+    "--collect-all", "kloppy",
+    "--collect-all", "pyarrow",
+    "--collect-all", "imageio_ffmpeg"
+)
+if ($IncludeExtraction) {
+    $PyInstallerArgs += @(
+        "--collect-all", "cv2",
+        "--collect-all", "torch",
+        "--collect-all", "rfdetr",
+        "--collect-all", "supervision"
+    )
+}
+$PyInstallerArgs += (Join-Path $PSScriptRoot "gui_entrypoint.py")
+& $PyInstaller @PyInstallerArgs
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller ha terminado con el código $LASTEXITCODE."
 }
