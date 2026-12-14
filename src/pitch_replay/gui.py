@@ -26,6 +26,7 @@ class PitchReplayApp:
         self.root.minsize(680, 500)
         self.clip = None
         self.clip_path: Path | None = None
+        self.player_identities: dict[str, dict[str, str]] = {}
         self.video_path: Path | None = None
         self.calibration_path: Path | None = None
         self.events: queue.Queue = queue.Queue()
@@ -78,6 +79,7 @@ class PitchReplayApp:
             ("Calibrar vídeo", self.calibrate_video),
             ("Extraer tracking", self.extract_video),
             ("Reproducir partido", self.play_clip),
+            ("Identificar jugadores", self.manage_players),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
@@ -160,6 +162,7 @@ class PitchReplayApp:
         def completed(_result):
             self.clip = clip
             self.clip_path = destination
+            self._load_player_identities()
             self._update_match()
 
         self._run_background(
@@ -178,6 +181,7 @@ class PitchReplayApp:
         def completed(clip):
             self.clip = clip
             self.clip_path = Path(folder)
+            self._load_player_identities()
             self._update_match()
 
         self._run_background(
@@ -314,6 +318,114 @@ class PitchReplayApp:
         except Exception as exc:
             messagebox.showerror("Error de reproducción", str(exc), parent=self.root)
             self._set_status("No se pudo reproducir el análisis.")
+
+    def _load_player_identities(self):
+        self.player_identities = {}
+        if self.clip_path is None:
+            return
+        path = self.clip_path / "players.json"
+        if not path.exists():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if payload.get("version") != 1 or not isinstance(payload.get("players"), dict):
+                raise ValueError("Formato de players.json no compatible.")
+            valid_ids = {str(track_id) for track_id in summary(self.clip)["tracks"]}
+            self.player_identities = {
+                str(track_id): {"name": str(value.get("name", "")).strip(), "number": str(value.get("number", "")).strip()}
+                for track_id, value in payload["players"].items()
+                if str(track_id) in valid_ids and isinstance(value, dict)
+            }
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            messagebox.showwarning("Identificaciones no cargadas", f"No se ha podido leer players.json: {exc}", parent=self.root)
+
+    def _save_player_identities(self):
+        if self.clip_path is None:
+            raise RuntimeError("Este análisis no tiene una carpeta donde guardar los datos.")
+        path = self.clip_path / "players.json"
+        temporary = path.with_suffix(".json.tmp")
+        payload = {"version": 1, "players": self.player_identities}
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        temporary.replace(path)
+
+    def manage_players(self):
+        if not self._require_clip():
+            return
+        if self.clip_path is None:
+            messagebox.showinfo("Guarda primero el análisis", "Para conservar los nombres y dorsales, el análisis debe estar guardado en una carpeta.", parent=self.root)
+            return
+        try:
+            data = summary(self.clip)
+            roles = {"home": self.clip.meta.home.name, "away": self.clip.meta.away.name, "referee": "Árbitro", "unknown": "Otros"}
+            records = [(str(track_id), roles.get(item["role"], item["role"])) for track_id, item in data["tracks"].items()]
+            window = tk.Toplevel(self.root)
+            window.title("Identificación manual de jugadores")
+            window.geometry("620x460")
+            window.transient(self.root)
+            window.grab_set()
+            outer = ttk.Frame(window, padding=16)
+            outer.pack(fill="both", expand=True)
+            ttk.Label(outer, text="Asocia manualmente cada trayectoria con un jugador y su dorsal.", wraplength=570).pack(anchor="w", pady=(0, 10))
+            columns = ("track", "team", "number", "name")
+            table = ttk.Treeview(outer, columns=columns, show="headings", selectmode="browse")
+            for column, heading, width in (("track", "ID track", 75), ("team", "Equipo/rol", 155), ("number", "Dorsal", 75), ("name", "Nombre del jugador", 230)):
+                table.heading(column, text=heading)
+                table.column(column, width=width, anchor="w")
+            table.pack(fill="both", expand=True)
+
+            def refresh():
+                for row in table.get_children():
+                    table.delete(row)
+                for track_id, team in records:
+                    identity = self.player_identities.get(track_id, {})
+                    table.insert("", "end", iid=track_id, values=(track_id, team, identity.get("number", ""), identity.get("name", "")))
+
+            def edit_selected():
+                selected = table.selection()
+                if not selected:
+                    messagebox.showinfo("Selecciona un track", "Elige una fila primero.", parent=window)
+                    return
+                track_id = selected[0]
+                current = self.player_identities.get(track_id, {})
+                name = simpledialog.askstring("Nombre del jugador", f"Nombre para el track {track_id}:", initialvalue=current.get("name", ""), parent=window)
+                if name is None:
+                    return
+                number = simpledialog.askstring("Dorsal", "Número de camiseta (opcional):", initialvalue=current.get("number", ""), parent=window)
+                if number is None:
+                    return
+                name, number = name.strip(), number.strip()
+                if not name and not number:
+                    self.player_identities.pop(track_id, None)
+                else:
+                    self.player_identities[track_id] = {"name": name, "number": number}
+                refresh()
+                table.selection_set(track_id)
+                try:
+                    self._save_player_identities()
+                    self._set_status("Identificación guardada en players.json.")
+                except OSError as exc:
+                    messagebox.showerror("No se pudo guardar", str(exc), parent=window)
+
+            def remove_selected():
+                selected = table.selection()
+                if not selected:
+                    return
+                self.player_identities.pop(selected[0], None)
+                refresh()
+                try:
+                    self._save_player_identities()
+                    self._set_status("Identificación eliminada.")
+                except OSError as exc:
+                    messagebox.showerror("No se pudo guardar", str(exc), parent=window)
+
+            buttons = ttk.Frame(outer)
+            buttons.pack(fill="x", pady=(10, 0))
+            ttk.Button(buttons, text="Asignar / editar", command=edit_selected).pack(side="left")
+            ttk.Button(buttons, text="Quitar asignación", command=remove_selected).pack(side="left", padx=8)
+            ttk.Button(buttons, text="Cerrar", command=window.destroy).pack(side="right")
+            refresh()
+        except Exception as exc:
+            messagebox.showerror("Error de identificación", str(exc), parent=self.root)
 
     def show_stats(self):
         if not self._require_clip():
