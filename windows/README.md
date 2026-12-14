@@ -33,7 +33,7 @@ La ventana incluye:
 
 ## Anotación táctica sobre el vídeo original
 
-La opción **Anotar vídeo original** abre el vídeo en un editor fotograma a fotograma. Permite avanzar y retroceder un fotograma, dibujar flechas, líneas, zonas y textos directamente sobre la imagen y asignar a cada anotación un intervalo temporal. Las posiciones se guardan normalizadas respecto al tamaño del vídeo en `video_annotations.json`, junto a la carpeta del análisis. Para conservar estas anotaciones al exportar, elige incluir el vídeo original anotado: el MP4 resultante muestra el vídeo anotado y la representación táctica en paralelo. La exportación lateral requiere el extra opcional de extracción y que la frecuencia de imagen del vídeo coincida con la del tracking. El MP4 generado actualmente no conserva la pista de audio original.
+La opción **Anotar vídeo original** abre el vídeo en un editor fotograma a fotograma y requiere las dependencias opcionales de vídeo (extra `extract`, que incluye OpenCV). Permite avanzar y retroceder un fotograma, dibujar flechas, líneas, zonas y textos directamente sobre la imagen y asignar a cada anotación un intervalo temporal. Las posiciones se guardan normalizadas respecto al tamaño del vídeo en `video_annotations.json`, junto a la carpeta del análisis. Para conservar estas anotaciones al exportar, elige incluir el vídeo original anotado: el MP4 resultante muestra el vídeo anotado y la representación táctica en paralelo. La exportación lateral requiere el extra opcional de extracción y que la frecuencia de imagen del vídeo coincida con la del tracking. El MP4 generado actualmente no conserva la pista de audio original.
 
 ## Editor táctico
 
