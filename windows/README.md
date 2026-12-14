@@ -27,7 +27,7 @@ La ventana incluye:
 - **Calibrar vídeo:** abre el asistente para marcar referencias del terreno de juego y guardar la calibración.
 - **Extraer tracking:** procesa el vídeo calibrado y carga el resultado para analizarlo.
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
-- **Ver estadísticas:** muestra las métricas calculadas para los tracks disponibles.
+- **Ver estadísticas:** presenta un resumen colectivo y una tabla filtrable por equipo con distancia, velocidades, sprints y porcentaje de muestras observadas; permite seleccionar cada track para ver sus métricas.
 - **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
 
 ## Importación de datos abiertos
@@ -61,6 +61,10 @@ Para incluir también las dependencias de extracción de vídeo (paquete conside
 ~~~
 
 Se empaqueta en modo carpeta (onedir) para incluir las bibliotecas nativas. Distribuye la carpeta completa, no únicamente el ejecutable. La compilación debe ejecutarse en Windows. Antes de distribuirla, abre el programa en un equipo Windows limpio y verifica reproducción y exportación. El paquete utiliza FFmpeg a través de imageio-ffmpeg; revisa las condiciones de redistribución descritas en docs/dependencies.md.
+
+## Interpretación de las estadísticas individuales
+
+La tabla identifica cada trayectoria mediante el ID del track. No asigna nombres ni dorsales automáticamente. Las velocidades y distancias se calculan a partir de muestras observadas y tramos válidos; los resultados pueden quedar incompletos si hay oclusiones, cambios de cámara o tracking parcial. No deben interpretarse como mediciones GPS.
 
 ## Controles del visor
 
