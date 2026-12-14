@@ -88,6 +88,7 @@ class PitchReplayApp:
             ("Plantillas de equipos", self.manage_team_rosters),
             ("Editor táctico", self.open_tactical_editor),
             ("Anotar vídeo original", self.open_video_tactical_editor),
+            ("Secuencias de movimiento", self.open_sequence_editor),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
@@ -815,6 +816,28 @@ class PitchReplayApp:
             self._set_status(f"Anotaciones tácticas guardadas: {len(self.tactical_annotations)}")
         except OSError as exc:
             messagebox.showerror("No se pudieron guardar las anotaciones", str(exc), parent=self.root)
+    def open_sequence_editor(self):
+        if not self._require_clip():
+            return
+        if self.clip_path is None:
+            messagebox.showinfo("Guarda primero el análisis", "Las secuencias se guardan junto al análisis.", parent=self.root)
+            return
+        try:
+            from .sequence_editor import SequenceEditor
+            editor = SequenceEditor(self.root, self.clip, self.movement_sequences)
+            self.root.wait_window(editor.window)
+            if editor.result is None:
+                return
+            self.movement_sequences = editor.result
+            target = self.clip_path / "movement_sequences.json"
+            temporary = target.with_suffix(".json.tmp")
+            payload = {"version": 1, "sequences": self.movement_sequences}
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+            temporary.replace(target)
+            self._set_status(f"Secuencias guardadas: {len(self.movement_sequences)}")
+        except Exception as exc:
+            messagebox.showerror("No se pudo abrir el editor de movimientos", str(exc), parent=self.root)
+
     def open_video_tactical_editor(self):
         if not self._require_clip():
             return
