@@ -211,7 +211,8 @@ class PitchReplayApp:
         parent = filedialog.askdirectory(title="Dónde guardar el partido importado", parent=self.root)
         if not parent:
             return
-        destination = Path(parent) / ("pitch-replay-" + provider + "-" + identifier.strip())
+        safe_id = identifier.strip().replace("/", "_").replace("\\", "_")
+        destination = Path(parent) / ("pitch-replay-" + provider + "-" + safe_id)
         def task():
             clip = import_open_data(provider, identifier.strip(), start_s, end_s)
             save_clip(clip, destination)
