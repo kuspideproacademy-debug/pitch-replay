@@ -22,6 +22,39 @@ def _ffmpeg_executable() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def _draw_video_annotations(image, annotations, source_frame, source_width, source_height):
+    """Draw normalized image-space annotations on an RGB source frame."""
+    import cv2
+
+    for item in annotations or []:
+        if not (item.get("start_frame", 0) <= source_frame <= item.get("end_frame", -1)):
+            continue
+        try:
+            x1 = round(float(item["x1"]) * image.shape[1])
+            y1 = round(float(item["y1"]) * image.shape[0])
+            x2 = round(float(item["x2"]) * image.shape[1])
+            y2 = round(float(item["y2"]) * image.shape[0])
+            hex_colour = item.get("colour", "#FFD166")
+            if len(hex_colour) != 7 or not hex_colour.startswith("#"):
+                continue
+            colour = tuple(int(hex_colour[i:i+2], 16) for i in (1, 3, 5))
+        except (KeyError, TypeError, ValueError):
+            continue
+        kind = item.get("type")
+        if kind == "arrow":
+            cv2.arrowedLine(image, (x1, y1), (x2, y2), colour, 3, cv2.LINE_AA, tipLength=0.035)
+        elif kind == "line":
+            cv2.line(image, (x1, y1), (x2, y2), colour, 3, cv2.LINE_AA)
+        elif kind == "zone":
+            overlay = image.copy()
+            cv2.rectangle(overlay, (x1, y1), (x2, y2), colour, -1, cv2.LINE_AA)
+            cv2.addWeighted(overlay, 0.20, image, 0.80, 0, image)
+            cv2.rectangle(image, (x1, y1), (x2, y2), colour, 2, cv2.LINE_AA)
+        elif kind == "text":
+            cv2.putText(image, str(item.get("text", "")), (x1, y1),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, colour, 2, cv2.LINE_AA)
+
+
 def render_video(
     clip: Clip,
     out_path: Path,
@@ -33,6 +66,7 @@ def render_video(
     video: Path | None = None,
     player_identities: dict | None = None,
     tactical_annotations: list[dict] | None = None,
+    video_annotations: list[dict] | None = None,
 ) -> Path:
     opts = (
         opts
@@ -160,6 +194,7 @@ def render_video(
                     renderer.colours,
                     opts.label_mode == "id",
                 )
+            _draw_video_annotations(annotated, video_annotations, reader.first + frame, reader.info.width, reader.info.height)
             canvas = np.zeros((opts.height, opts.width, 3), np.uint8)
             x, y = (left_width - w) // 2, (opts.height - h) // 2
             canvas[y : y + h, x : x + w] = annotated
