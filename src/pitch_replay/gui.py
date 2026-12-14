@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import queue
 import threading
 import tkinter as tk
@@ -81,6 +82,7 @@ class PitchReplayApp:
             ("Extraer tracking", self.extract_video),
             ("Reproducir partido", self.play_clip),
             ("Identificar jugadores", self.manage_players),
+            ("Plantillas de equipos", self.manage_team_rosters),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
@@ -351,6 +353,228 @@ class PitchReplayApp:
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
         temporary.replace(path)
 
+    def _roster_file(self) -> Path:
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        return base / "PitchReplay" / "rosters.json"
+
+    def _load_team_rosters(self) -> dict[str, list[dict[str, str]]]:
+        path = self._roster_file()
+        if not path.exists():
+            return {}
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("version") != 1 or not isinstance(payload.get("teams"), dict):
+            raise ValueError("Formato de rosters.json no compatible.")
+        result = {}
+        for team, players in payload["teams"].items():
+            if not isinstance(team, str) or not isinstance(players, list):
+                continue
+            clean = []
+            for player in players:
+                if isinstance(player, dict):
+                    name = str(player.get("name", "")).strip()
+                    number = str(player.get("number", "")).strip()
+                    if name or number:
+                        clean.append({"name": name, "number": number})
+            result[team] = clean
+        return result
+
+    def _save_team_rosters(self, rosters: dict[str, list[dict[str, str]]]):
+        path = self._roster_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        payload = {"version": 1, "teams": rosters}
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        temporary.replace(path)
+
+    def manage_team_rosters(self):
+        try:
+            rosters = self._load_team_rosters()
+        except (OSError, ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudieron cargar las plantillas", str(exc), parent=self.root)
+            return
+        window = tk.Toplevel(self.root)
+        window.title("Plantillas reutilizables de equipos")
+        window.geometry("640x440")
+        window.transient(self.root)
+        window.grab_set()
+        outer = ttk.Frame(window, padding=16)
+        outer.pack(fill="both", expand=True)
+        ttk.Label(outer, text="Guarda las plantillas de cada equipo para reutilizarlas en distintos partidos.").pack(anchor="w", pady=(0, 10))
+        body = ttk.Frame(outer)
+        body.pack(fill="both", expand=True)
+        team_list = tk.Listbox(body, exportselection=False, width=24)
+        team_list.pack(side="left", fill="y")
+        player_frame = ttk.Frame(body)
+        player_frame.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        player_list = tk.Listbox(player_frame, exportselection=False)
+        player_list.pack(fill="both", expand=True)
+
+        def selected_team():
+            selection = team_list.curselection()
+            return team_list.get(selection[0]) if selection else None
+
+        def refresh_teams(select=None):
+            team_list.delete(0, "end")
+            for name in sorted(rosters, key=str.casefold):
+                team_list.insert("end", name)
+            if select in rosters:
+                index = sorted(rosters, key=str.casefold).index(select)
+                team_list.selection_set(index)
+                team_list.event_generate("<<ListboxSelect>>")
+            else:
+                player_list.delete(0, "end")
+
+        def refresh_players(_event=None):
+            player_list.delete(0, "end")
+            team = selected_team()
+            if team:
+                for player in rosters[team]:
+                    player_list.insert("end", f"#{player['number']}  {player['name']}".strip())
+
+        def add_team():
+            name = simpledialog.askstring("Nuevo equipo", "Nombre del equipo:", parent=window)
+            if not name or not name.strip():
+                return
+            name = name.strip()
+            if name in rosters:
+                messagebox.showinfo("Equipo existente", "Ese equipo ya tiene una plantilla.", parent=window)
+                return
+            rosters[name] = []
+            self._save_team_rosters(rosters)
+            refresh_teams(name)
+
+        def add_player():
+            team = selected_team()
+            if not team:
+                messagebox.showinfo("Selecciona un equipo", "Elige un equipo primero.", parent=window)
+                return
+            name = simpledialog.askstring("Jugador", "Nombre del jugador:", parent=window)
+            if not name or not name.strip():
+                return
+            number = simpledialog.askstring("Dorsal", "Dorsal (opcional):", parent=window)
+            if number is None:
+                return
+            number = number.strip()
+            if number and any(p["number"] == number for p in rosters[team]):
+                messagebox.showwarning("Dorsal repetido", "Ese dorsal ya está en la plantilla del equipo.", parent=window)
+                return
+            rosters[team].append({"name": name.strip(), "number": number})
+            self._save_team_rosters(rosters)
+            refresh_players()
+
+        def edit_player():
+            team = selected_team()
+            selection = player_list.curselection()
+            if not team or not selection:
+                return
+            index = selection[0]
+            current = rosters[team][index]
+            name = simpledialog.askstring("Editar jugador", "Nombre:", initialvalue=current["name"], parent=window)
+            if name is None or not name.strip():
+                return
+            number = simpledialog.askstring("Editar dorsal", "Dorsal:", initialvalue=current["number"], parent=window)
+            if number is None:
+                return
+            number = number.strip()
+            if number and any(i != index and p["number"] == number for i, p in enumerate(rosters[team])):
+                messagebox.showwarning("Dorsal repetido", "Ese dorsal ya está asignado en este equipo.", parent=window)
+                return
+            rosters[team][index] = {"name": name.strip(), "number": number}
+            self._save_team_rosters(rosters)
+            refresh_players()
+
+        def remove_player():
+            team = selected_team()
+            selection = player_list.curselection()
+            if not team or not selection:
+                return
+            del rosters[team][selection[0]]
+            self._save_team_rosters(rosters)
+            refresh_players()
+
+        def remove_team():
+            team = selected_team()
+            if not team:
+                return
+            if not messagebox.askyesno("Eliminar equipo", f"¿Eliminar la plantilla de {team}?", parent=window):
+                return
+            del rosters[team]
+            self._save_team_rosters(rosters)
+            refresh_teams()
+
+        team_list.bind("<<ListboxSelect>>", refresh_players)
+        ttk.Button(outer, text="Nuevo equipo", command=add_team).pack(anchor="w", pady=(10, 4))
+        actions = ttk.Frame(outer)
+        actions.pack(fill="x")
+        ttk.Button(actions, text="Añadir jugador", command=add_player).pack(side="left")
+        ttk.Button(actions, text="Editar", command=edit_player).pack(side="left", padx=6)
+        ttk.Button(actions, text="Eliminar jugador", command=remove_player).pack(side="left")
+        ttk.Button(actions, text="Eliminar equipo", command=remove_team).pack(side="left", padx=6)
+        ttk.Button(actions, text="Cerrar", command=window.destroy).pack(side="right")
+        refresh_teams()
+
+    def assign_from_team_roster(self, table, parent):
+        selected = table.selection()
+        if not selected:
+            messagebox.showinfo("Selecciona un track", "Selecciona primero la trayectoria que quieres identificar.", parent=parent)
+            return
+        try:
+            rosters = self._load_team_rosters()
+        except (OSError, ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudieron cargar las plantillas", str(exc), parent=parent)
+            return
+        if not rosters or not any(rosters.values()):
+            messagebox.showinfo("Sin plantillas", "Crea primero una plantilla desde «Plantillas de equipos».", parent=parent)
+            return
+        dialog = tk.Toplevel(parent)
+        dialog.title("Asignar jugador de plantilla")
+        dialog.geometry("390x190")
+        dialog.transient(parent)
+        dialog.grab_set()
+        frame = ttk.Frame(dialog, padding=14)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Equipo:").pack(anchor="w")
+        team_var = tk.StringVar(value=next((name for name, players in rosters.items() if players), ""))
+        team_box = ttk.Combobox(frame, textvariable=team_var, state="readonly", values=tuple(name for name, players in rosters.items() if players))
+        team_box.pack(fill="x", pady=(3, 8))
+        ttk.Label(frame, text="Jugador:").pack(anchor="w")
+        player_var = tk.StringVar()
+        player_box = ttk.Combobox(frame, textvariable=player_var, state="readonly")
+        player_box.pack(fill="x", pady=(3, 10))
+        lookup = {}
+
+        def update_players(_event=None):
+            lookup.clear()
+            options = []
+            for player in rosters.get(team_var.get(), []):
+                label = f"#{player['number']} · {player['name']}" if player["number"] else player["name"]
+                lookup[label] = player
+                options.append(label)
+            player_box["values"] = options
+            player_var.set(options[0] if options else "")
+
+        def apply():
+            player = lookup.get(player_var.get())
+            if not player:
+                return
+            track_id = selected[0]
+            self.player_identities[track_id] = dict(player)
+            try:
+                self._save_player_identities()
+            except OSError as exc:
+                messagebox.showerror("No se pudo guardar", str(exc), parent=dialog)
+                return
+            parent.event_generate("<<RosterIdentityUpdated>>")
+            self._set_status(f"Jugador {player['name']} asignado al track {track_id}.")
+            dialog.destroy()
+
+        team_box.bind("<<ComboboxSelected>>", update_players)
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Asignar al track seleccionado", command=apply).pack(side="left")
+        ttk.Button(buttons, text="Cancelar", command=dialog.destroy).pack(side="right")
+        update_players()
+
     def export_players_csv(self):
         if not self._require_clip() or self.clip_path is None:
             return
@@ -517,8 +741,10 @@ class PitchReplayApp:
             ttk.Button(buttons, text="Quitar asignación", command=remove_selected).pack(side="left", padx=8)
             ttk.Button(buttons, text="Importar CSV", command=self.import_players_csv).pack(side="left", padx=8)
             ttk.Button(buttons, text="Exportar CSV", command=self.export_players_csv).pack(side="left")
+            ttk.Button(buttons, text="Asignar desde plantilla", command=lambda: self.assign_from_team_roster(table, window)).pack(side="left", padx=8)
             ttk.Button(buttons, text="Cerrar", command=window.destroy).pack(side="right")
             refresh()
+            window.bind("<<RosterIdentityUpdated>>", lambda _event: refresh())
         except Exception as exc:
             messagebox.showerror("Error de identificación", str(exc), parent=self.root)
 
