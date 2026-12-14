@@ -342,7 +342,11 @@ class Renderer:
             for row in objects:
                 if row.observed and row.role != "ball":
                     x, y = self.pitch_to_px(row.x, row.y, opts)
-                    text, colour = str(row.track_id), "#E9F0F2"
+                    identity = self.player_identities.get(str(row.track_id), {})
+                    label = identity.get("name", "").strip()
+                    number = identity.get("number", "").strip()
+                    text = ("#" + number + " " if number else "") + label if (number or label) else str(row.track_id)
+                    colour = "#E9F0F2"
                     if opts.label_mode == "speed":
                         speed = self._smooth.get((frame, row.track_id), float("nan"))
                         if not np.isfinite(speed):
