@@ -321,18 +321,101 @@ class PitchReplayApp:
         try:
             data = summary(self.clip)
             window = tk.Toplevel(self.root)
-            window.title("Estadísticas del partido")
-            window.geometry("680x520")
-            text = tk.Text(window, wrap="none", font=("Consolas", 10))
-            ybar = ttk.Scrollbar(window, orient="vertical", command=text.yview)
-            text.configure(yscrollcommand=ybar.set)
-            ybar.pack(side="right", fill="y")
-            text.pack(side="left", fill="both", expand=True)
-            text.insert("1.0", json.dumps(data, ensure_ascii=False, indent=2))
-            text.configure(state="disabled")
+            window.title("Análisis individual y colectivo")
+            window.geometry("900x600")
+            window.minsize(760, 480)
+            outer = ttk.Frame(window, padding=16)
+            outer.pack(fill="both", expand=True)
+            ttk.Label(outer, text="RESUMEN DEL PARTIDO", font=("Segoe UI", 15, "bold")).pack(anchor="w")
+            home_share = data["possession_share"]["home"]
+            away_share = data["possession_share"]["away"]
+            ttk.Label(
+                outer,
+                text=f"{self.clip.meta.home.name}: {home_share:.0%} de posesión    ·    "
+                f"{self.clip.meta.away.name}: {away_share:.0%}    ·    "
+                f"Pases estimados: {data['pass_count']['home']} - {data['pass_count']['away']}",
+            ).pack(anchor="w", pady=(4, 12))
+            ttk.Label(outer, text="RENDIMIENTO POR TRACK", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+            controls = ttk.Frame(outer)
+            controls.pack(fill="x", pady=7)
+            ttk.Label(controls, text="Equipo:").pack(side="left")
+            role_filter = tk.StringVar(value="Todos")
+            role_box = ttk.Combobox(
+                controls, textvariable=role_filter, state="readonly", width=18,
+                values=("Todos", self.clip.meta.home.name, self.clip.meta.away.name, "Árbitro", "Otros"),
+            )
+            role_box.pack(side="left", padx=(7, 0))
+            columns = ("track", "team", "distance", "top_speed", "mean_speed", "sprints", "observed")
+            table = ttk.Treeview(outer, columns=columns, show="headings", selectmode="browse")
+            headings = {
+                "track": "ID", "team": "Equipo/rol", "distance": "Distancia (m)",
+                "top_speed": "Vel. máx. (km/h)", "mean_speed": "Vel. media (km/h)",
+                "sprints": "Sprints", "observed": "Muestras válidas",
+            }
+            widths = {"track": 65, "team": 145, "distance": 110, "top_speed": 130, "mean_speed": 130, "sprints": 75, "observed": 125}
+            for column in columns:
+                table.heading(column, text=headings[column])
+                table.column(column, width=widths[column], anchor="center")
+            table.pack(fill="both", expand=True)
+            scrollbar = ttk.Scrollbar(outer, orient="vertical", command=table.yview)
+            table.configure(yscrollcommand=scrollbar.set)
+            scrollbar.place(relx=1.0, rely=0.30, relheight=0.54, anchor="ne")
+            details = ttk.Label(outer, text="Selecciona un track para consultar sus datos.", wraplength=840)
+            details.pack(anchor="w", pady=(10, 4))
+            total_frames = max(1, self.clip.meta.n_frames)
+            roles = {
+                "home": self.clip.meta.home.name, "away": self.clip.meta.away.name,
+                "referee": "Árbitro", "unknown": "Otros",
+            }
+            records = []
+            for track_id, item in data["tracks"].items():
+                role = item["role"]
+                record = {"id": track_id, "role": role, "team": roles.get(role, role), "stats": item}
+                records.append(record)
+            def refresh(*_):
+                for row in table.get_children():
+                    table.delete(row)
+                selected = role_filter.get()
+                for record in records:
+                    if selected != "Todos" and record["team"] != selected:
+                        continue
+                    item = record["stats"]
+                    top = item["top_speed_smoothed_mps"]
+                    mean = item["mean_speed_mps"]
+                    table.insert("", "end", iid=record["id"], values=(
+                        record["id"], record["team"], f"{item['distance_m']:.1f}",
+                        f"{top * 3.6:.1f}" if top is not None else "—",
+                        f"{mean * 3.6:.1f}" if mean is not None else "—",
+                        item["sprints"], f"{item['observed_frames'] / total_frames:.0%}",
+                    ))
+            def show_selected(_event=None):
+                selected = table.selection()
+                if not selected:
+                    return
+                record = next((r for r in records if r["id"] == selected[0]), None)
+                if record is None:
+                    return
+                item = record["stats"]
+                top = item["top_speed_smoothed_mps"]
+                mean = item["mean_speed_mps"]
+                details.configure(text=(
+                    f"Track {record['id']} · {record['team']}  |  "
+                    f"Distancia: {item['distance_m']:.1f} m  |  "
+                    f"Velocidad máxima suavizada: {top * 3.6:.1f} km/h  |  "
+                    f"Velocidad media: {mean * 3.6:.1f} km/h  |  "
+                    f"Sprints: {item['sprints']}  |  "
+                    f"Muestras observadas: {item['observed_frames']} de {total_frames}"
+                ))
+            role_box.bind("<<ComboboxSelected>>", refresh)
+            table.bind("<<TreeviewSelect>>", show_selected)
+            refresh()
+            ttk.Label(
+                outer,
+                text="Nota: las velocidades y distancias se calculan sobre muestras observadas y tramos válidos; no equivalen a GPS. Los IDs no identifican nominalmente a los jugadores.",
+                wraplength=840,
+            ).pack(anchor="w", pady=(8, 0))
         except Exception as exc:
             messagebox.showerror("Error de estadísticas", str(exc), parent=self.root)
-
     def export_video(self):
         if not self._require_clip():
             return
