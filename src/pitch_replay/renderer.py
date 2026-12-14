@@ -9,6 +9,7 @@ import skia
 from . import stats
 from .tracking import Clip
 from .colours import display_colours, control_tints
+from .sequences import path_at, position_at
 
 
 @dataclass
@@ -76,10 +77,11 @@ class _TrackSamples:
 
 
 class Renderer:
-    def __init__(self, clip: Clip, player_identities: dict | None = None, tactical_annotations: list[dict] | None = None):
+    def __init__(self, clip: Clip, player_identities: dict | None = None, tactical_annotations: list[dict] | None = None, movement_sequences: list[dict] | None = None):
         self.clip = clip
         self.player_identities = player_identities or {}
         self.tactical_annotations = tactical_annotations or []
+        self.movement_sequences = movement_sequences or []
         self.colours = display_colours(
             {"home": clip.meta.home.colour, "away": clip.meta.away.colour}
         )
@@ -372,6 +374,7 @@ class Renderer:
                 _paint(_colour("#050B10", 0.60)),
             )
         self._draw_tactical(canvas, frame, opts)
+        self._draw_sequences(canvas, frame, opts)
         if opts.hud:
             self._hud_edge = opts.width - 1
             canvas.save()
@@ -427,6 +430,55 @@ class Renderer:
                 canvas.drawRect(rect, paint)
             elif kind == "text":
                 self._text(canvas, item.get("text", ""), x1, y1, max(12, 19 * unit), colour)
+
+    def _draw_sequences(self, canvas, frame, opts):
+        """Draw interpolated player/ball movement paths and current positions."""
+        unit = min(opts.width / 1920, opts.height / 1080)
+        for sequence in self.movement_sequences:
+            current = position_at(sequence, frame)
+            if current is None:
+                continue
+            colour = sequence.get("colour", "#FFD166")
+            points = path_at(sequence, frame)
+            if len(points) > 1:
+                path = skia.Path()
+                path.moveTo(*self.pitch_to_px(
+                    (points[0][0] - 0.5) * self.clip.meta.pitch_length,
+                    (points[0][1] - 0.5) * self.clip.meta.pitch_width, opts
+                ))
+                for nx, ny in points[1:]:
+                    path.lineTo(*self.pitch_to_px(
+                        (nx - 0.5) * self.clip.meta.pitch_length,
+                        (ny - 0.5) * self.clip.meta.pitch_width, opts
+                    ))
+                canvas.drawPath(path, _paint(_colour(colour, 0.82), max(2, 3 * unit)))
+                if len(points) > 1:
+                    (px0, py0), (px1, py1) = points[-2], points[-1]
+                    x0, y0 = self.pitch_to_px(
+                        (px0 - 0.5) * self.clip.meta.pitch_length,
+                        (py0 - 0.5) * self.clip.meta.pitch_width, opts
+                    )
+                    x1, y1 = self.pitch_to_px(
+                        (px1 - 0.5) * self.clip.meta.pitch_length,
+                        (py1 - 0.5) * self.clip.meta.pitch_width, opts
+                    )
+                    angle = math.atan2(y1 - y0, x1 - x0)
+                    head = max(8, 13 * unit)
+                    arrow = skia.Path()
+                    arrow.moveTo(x1, y1)
+                    arrow.lineTo(x1 - head * math.cos(angle - 0.5), y1 - head * math.sin(angle - 0.5))
+                    arrow.lineTo(x1 - head * math.cos(angle + 0.5), y1 - head * math.sin(angle + 0.5))
+                    arrow.close()
+                    canvas.drawPath(arrow, _paint(_colour(colour)))
+            x, y = self.pitch_to_px(
+                (current[0] - 0.5) * self.clip.meta.pitch_length,
+                (current[1] - 0.5) * self.clip.meta.pitch_width, opts
+            )
+            radius = max(5, (6 if sequence.get("kind") == "ball" else 10) * unit)
+            canvas.drawCircle(x, y, radius, _paint(_colour(colour)))
+            canvas.drawCircle(x, y, radius, _paint(_colour("#101820"), max(1, 2 * unit)))
+            self._text(canvas, sequence.get("label", ""), x + radius + 4 * unit,
+                       y - 4 * unit, max(9, 15 * unit), colour)
 
     def _current(self, frame):
         return self._positions[frame] if 0 <= frame < len(self._positions) else {}
