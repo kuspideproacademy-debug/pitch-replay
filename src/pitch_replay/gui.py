@@ -29,6 +29,7 @@ class PitchReplayApp:
         self.clip = None
         self.clip_path: Path | None = None
         self.player_identities: dict[str, dict[str, str]] = {}
+        self.tactical_annotations: list[dict] = []
         self.video_path: Path | None = None
         self.calibration_path: Path | None = None
         self.events: queue.Queue = queue.Queue()
@@ -83,6 +84,7 @@ class PitchReplayApp:
             ("Reproducir partido", self.play_clip),
             ("Identificar jugadores", self.manage_players),
             ("Plantillas de equipos", self.manage_team_rosters),
+            ("Editor táctico", self.open_tactical_editor),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
@@ -318,7 +320,7 @@ class PitchReplayApp:
             return
         self._set_status("Reproduciendo. Cierra la ventana del visor para volver.")
         try:
-            run_viewer(self.clip, player_identities=self.player_identities)
+            run_viewer(self.clip, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations)
             self._set_status("Reproducción finalizada.")
         except Exception as exc:
             messagebox.showerror("Error de reproducción", str(exc), parent=self.root)
@@ -343,6 +345,16 @@ class PitchReplayApp:
             }
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             messagebox.showwarning("Identificaciones no cargadas", f"No se ha podido leer players.json: {exc}", parent=self.root)
+        self.tactical_annotations = []
+        annotation_path = self.clip_path / "annotations.json"
+        if annotation_path.exists():
+            try:
+                payload = json.loads(annotation_path.read_text(encoding="utf-8"))
+                if payload.get("version") != 1 or not isinstance(payload.get("annotations"), list):
+                    raise ValueError("Formato de annotations.json no compatible.")
+                self.tactical_annotations = [item for item in payload["annotations"] if isinstance(item, dict)]
+            except (OSError, ValueError, TypeError) as exc:
+                messagebox.showwarning("Anotaciones no cargadas", f"No se ha podido leer annotations.json: {exc}", parent=self.root)
 
     def _save_player_identities(self):
         if self.clip_path is None:
@@ -748,6 +760,27 @@ class PitchReplayApp:
         except Exception as exc:
             messagebox.showerror("Error de identificación", str(exc), parent=self.root)
 
+    def open_tactical_editor(self):
+        if not self._require_clip():
+            return
+        if self.clip_path is None:
+            messagebox.showinfo("Guarda primero el análisis", "El editor necesita una carpeta de análisis para conservar las anotaciones.", parent=self.root)
+            return
+        from .tactical import TacticalEditor
+        editor = TacticalEditor(self.root, self.clip, self.tactical_annotations)
+        self.root.wait_window(editor.window)
+        if editor.result is None:
+            return
+        self.tactical_annotations = editor.result
+        path = self.clip_path / "annotations.json"
+        temporary = path.with_suffix(".json.tmp")
+        try:
+            payload = {"version": 1, "annotations": self.tactical_annotations}
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+            temporary.replace(path)
+            self._set_status(f"Anotaciones tácticas guardadas: {len(self.tactical_annotations)}")
+        except OSError as exc:
+            messagebox.showerror("No se pudieron guardar las anotaciones", str(exc), parent=self.root)
     def show_stats(self):
         if not self._require_clip():
             return
@@ -865,7 +898,7 @@ class PitchReplayApp:
         clip = self.clip
         destination = Path(output)
         self._run_background(
-            lambda: render_video(clip, destination, RenderOptions(), player_identities=self.player_identities),
+            lambda: render_video(clip, destination, RenderOptions(), player_identities=self.player_identities, tactical_annotations=self.tactical_annotations),
             f"Vídeo exportado: {destination}",
         )
 
