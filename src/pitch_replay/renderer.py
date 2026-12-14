@@ -76,9 +76,10 @@ class _TrackSamples:
 
 
 class Renderer:
-    def __init__(self, clip: Clip, player_identities: dict | None = None):
+    def __init__(self, clip: Clip, player_identities: dict | None = None, tactical_annotations: list[dict] | None = None):
         self.clip = clip
         self.player_identities = player_identities or {}
+        self.tactical_annotations = tactical_annotations or []
         self.colours = display_colours(
             {"home": clip.meta.home.colour, "away": clip.meta.away.colour}
         )
@@ -370,6 +371,7 @@ class Renderer:
                 skia.Rect.MakeXYWH(0, 0, available, opts.height),
                 _paint(_colour("#050B10", 0.60)),
             )
+        self._draw_tactical(canvas, frame, opts)
         if opts.hud:
             self._hud_edge = opts.width - 1
             canvas.save()
@@ -392,6 +394,39 @@ class Renderer:
             colorType=skia.ColorType.kRGBA_8888_ColorType
         )
         return np.ascontiguousarray(rgba[:, :, :3])
+
+    def _draw_tactical(self, canvas, frame, opts):
+        """Draw saved tactical annotations whose frame interval includes this frame."""
+        unit = min(opts.width / 1920, opts.height / 1080)
+        for item in self.tactical_annotations:
+            if not (item.get("start_frame", 0) <= frame <= item.get("end_frame", -1)):
+                continue
+            try:
+                x1, y1 = self.pitch_to_px(float(item["x1"]), float(item["y1"]), opts)
+                x2, y2 = self.pitch_to_px(float(item["x2"]), float(item["y2"]), opts)
+            except (KeyError, TypeError, ValueError):
+                continue
+            colour = item.get("colour", "#FFD166")
+            paint = _paint(_colour(colour, 0.9), max(2, 3 * unit))
+            kind = item.get("type")
+            if kind == "line":
+                canvas.drawLine(x1, y1, x2, y2, paint)
+            elif kind == "arrow":
+                canvas.drawLine(x1, y1, x2, y2, paint)
+                angle = math.atan2(y2 - y1, x2 - x1)
+                head = max(10, 17 * unit)
+                path = skia.Path()
+                path.moveTo(x2, y2)
+                path.lineTo(x2 - head * math.cos(angle - 0.48), y2 - head * math.sin(angle - 0.48))
+                path.lineTo(x2 - head * math.cos(angle + 0.48), y2 - head * math.sin(angle + 0.48))
+                path.close()
+                canvas.drawPath(path, _paint(_colour(colour)))
+            elif kind == "zone":
+                rect = skia.Rect.MakeLTRB(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+                canvas.drawRect(rect, _paint(_colour(colour, 0.20)))
+                canvas.drawRect(rect, paint)
+            elif kind == "text":
+                self._text(canvas, item.get("text", ""), x1, y1, max(12, 19 * unit), colour)
 
     def _current(self, frame):
         return self._positions[frame] if 0 <= frame < len(self._positions) else {}
