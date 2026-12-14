@@ -32,6 +32,7 @@ def render_video(
     side_by_side: bool = False,
     video: Path | None = None,
     player_identities: dict | None = None,
+    tactical_annotations: list[dict] | None = None,
 ) -> Path:
     opts = (
         opts
@@ -47,7 +48,7 @@ def render_video(
     if total <= 0:
         raise ValueError("nothing to render")
     executable = _ffmpeg_executable()
-    renderer = Renderer(clip, player_identities=player_identities)
+    renderer = Renderer(clip, player_identities=player_identities, tactical_annotations=tactical_annotations)
     source_path = video if video is not None else clip.meta.source_video
     if side_by_side and (source_path is None or not Path(source_path).is_file()):
         raise ValueError(
