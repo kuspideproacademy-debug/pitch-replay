@@ -330,32 +330,39 @@ class PitchReplayApp:
 
     def _load_player_identities(self):
         self.player_identities = {}
+        self.tactical_annotations = []
+        self.video_annotations = {}
         if self.clip_path is None:
             return
+
         path = self.clip_path / "players.json"
         if path.exists():
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
-            if payload.get("version") != 1 or not isinstance(payload.get("players"), dict):
-                raise ValueError("Formato de players.json no compatible.")
-            valid_ids = {str(track_id) for track_id in summary(self.clip)["tracks"]}
-            self.player_identities = {
-                str(track_id): {"name": str(value.get("name", "")).strip(), "number": str(value.get("number", "")).strip()}
-                for track_id, value in payload["players"].items()
-                if str(track_id) in valid_ids and isinstance(value, dict)
-            }
-        except (OSError, ValueError, TypeError, AttributeError) as exc:
-            messagebox.showwarning("Identificaciones no cargadas", f"No se ha podido leer players.json: {exc}", parent=self.root)
-        self.tactical_annotations = []
-        self.video_annotations = {}
+                if payload.get("version") != 1 or not isinstance(payload.get("players"), dict):
+                    raise ValueError("Formato de players.json no compatible.")
+                valid_ids = {str(track_id) for track_id in summary(self.clip)["tracks"]}
+                self.player_identities = {
+                    str(track_id): {
+                        "name": str(value.get("name", "")).strip(),
+                        "number": str(value.get("number", "")).strip(),
+                    }
+                    for track_id, value in payload["players"].items()
+                    if str(track_id) in valid_ids and isinstance(value, dict)
+                }
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                messagebox.showwarning("Identificaciones no cargadas", f"No se ha podido leer players.json: {exc}", parent=self.root)
+
         video_annotation_path = self.clip_path / "video_annotations.json"
         if video_annotation_path.exists():
             try:
-                video_payload = json.loads(video_annotation_path.read_text(encoding="utf-8"))
-                if video_payload.get("version") == 1 and isinstance(video_payload.get("annotations"), list):
-                    self.video_annotations = video_payload
+                payload = json.loads(video_annotation_path.read_text(encoding="utf-8"))
+                if payload.get("version") != 1 or not isinstance(payload.get("annotations"), list):
+                    raise ValueError("Formato de video_annotations.json no compatible.")
+                self.video_annotations = payload
             except (OSError, ValueError, TypeError) as exc:
                 messagebox.showwarning("Anotaciones de vídeo no cargadas", str(exc), parent=self.root)
+
         annotation_path = self.clip_path / "annotations.json"
         if annotation_path.exists():
             try:
