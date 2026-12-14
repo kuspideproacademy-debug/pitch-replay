@@ -66,8 +66,8 @@ class PitchReplayApp:
         actions.pack(fill="both", expand=True)
         grid = ttk.Frame(actions)
         grid.pack(fill="both", expand=True)
-        for column in range(2):
-            grid.columnconfigure(column, weight=1)
+        grid.columnconfigure(0, weight=1)
+        grid.columnconfigure(1, weight=1)
         buttons = [
             ("Crear demostración", self.create_demo),
             ("Abrir análisis", self.open_clip),
@@ -76,18 +76,9 @@ class PitchReplayApp:
             ("Exportar vídeo MP4", self.export_video),
         ]
         for index, (label, command) in enumerate(buttons):
-            button = ttk.Button(
-                grid, text=label, command=command, style="Action.TButton"
+            ttk.Button(grid, text=label, command=command, style="Action.TButton").grid(
+                row=index // 2, column=index % 2, sticky="ew", padx=6, pady=6
             )
-            button.grid(
-                row=index // 2,
-                column=index % 2,
-                sticky="ew",
-                padx=6,
-                pady=6,
-            )
-            if label != "Crear demostración":
-                setattr(self, f"button_{index}", button)
 
         self.progress = ttk.Progressbar(outer, mode="indeterminate")
         self.progress.pack(fill="x", pady=(16, 5))
@@ -109,7 +100,7 @@ class PitchReplayApp:
             return False
         return True
 
-    def _run_background(self, task, success_message: str):
+    def _run_background(self, task, success_message: str, on_success=None):
         if self.busy:
             return
         self.busy = True
@@ -119,77 +110,26 @@ class PitchReplayApp:
         def worker():
             try:
                 result = task()
-                self.events.put(("success", success_message, result))
-            except Exception as exc:  # surfaced in the desktop status/dialog
-                self.events.put(("error", str(exc), None))
+                self.events.put(("success", success_message, result, on_success))
+            except Exception as exc:
+                self.events.put(("error", str(exc), None, None))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _drain_events(self):
         try:
             while True:
-                kind, message, result = self.events.get_nowait()
+                kind, message, result, callback = self.events.get_nowait()
                 self.busy = False
                 self.progress.stop()
                 self._set_status(message)
                 if kind == "error":
                     messagebox.showerror("No se pudo completar", message, parent=self.root)
-                elif callable(result):
-                    result()
+                elif callback is not None:
+                    callback(result)
         except queue.Empty:
             pass
         self.root.after(120, self._drain_events)
-
-    def create_demo(self):
-        folder = filedialog.askdirectory(
-            title="Elige dónde guardar la demostración", parent=self.root
-        )
-        if not folder:
-            return
-        destination = Path(folder) / "pitch-replay-demo"
-
-        def task():
-            clip = synthetic_clip()
-            save_clip(clip, destination)
-            return clip
-
-        def done():
-            self.clip = result_clip
-            self.clip_path = destination
-            self._update_match()
-
-        result_clip = synthetic_clip()
-        self._run_background(
-            lambda: (save_clip(result_clip, destination), result_clip)[1],
-            f"Demostración creada en {destination}",
-        )
-        # The worker result is installed by the completion callback below.
-        self._pending_demo = (result_clip, destination)
-
-    def open_clip(self):
-        folder = filedialog.askdirectory(
-            title="Selecciona la carpeta que contiene match.json", parent=self.root
-        )
-        if not folder:
-            return
-
-        def task():
-            return load_clip(Path(folder))
-
-        def completed():
-            self.clip = loaded
-            self.clip_path = Path(folder)
-            self._update_match()
-
-        loaded = None
-
-        def worker_task():
-            nonlocal loaded
-            loaded = load_clip(Path(folder))
-            return loaded
-
-        self._run_background(worker_task, f"Análisis cargado: {folder}")
-        self._pending_open = (folder, completed)
 
     def _update_match(self):
         if self.clip is None:
@@ -202,14 +142,57 @@ class PitchReplayApp:
             f"{meta.home.name} vs {meta.away.name}"
         )
 
+    def create_demo(self):
+        folder = filedialog.askdirectory(
+            title="Elige dónde guardar la demostración", parent=self.root
+        )
+        if not folder:
+            return
+        destination = Path(folder) / "pitch-replay-demo"
+        clip = synthetic_clip()
+
+        def completed(_result):
+            self.clip = clip
+            self.clip_path = destination
+            self._update_match()
+
+        self._run_background(
+            lambda: save_clip(clip, destination),
+            f"Demostración creada en {destination}",
+            completed,
+        )
+
+    def open_clip(self):
+        folder = filedialog.askdirectory(
+            title="Selecciona la carpeta que contiene match.json", parent=self.root
+        )
+        if not folder:
+            return
+
+        def completed(clip):
+            self.clip = clip
+            self.clip_path = Path(folder)
+            self._update_match()
+
+        self._run_background(
+            lambda: load_clip(Path(folder)),
+            f"Análisis cargado: {folder}",
+            completed,
+        )
+
     def play_clip(self):
         if not self._require_clip():
             return
-        clip = self.clip
-        self._run_background(
-            lambda: run_viewer(clip),
-            "Reproducción finalizada.",
-        )
+        if self.busy:
+            return
+        # Pygame owns the display loop; run it on the GUI/main thread on Windows.
+        self._set_status("Reproduciendo. Cierra la ventana del visor para volver.")
+        try:
+            run_viewer(self.clip)
+            self._set_status("Reproducción finalizada.")
+        except Exception as exc:
+            messagebox.showerror("Error de reproducción", str(exc), parent=self.root)
+            self._set_status("No se pudo reproducir el análisis.")
 
     def show_stats(self):
         if not self._require_clip():
@@ -250,29 +233,7 @@ class PitchReplayApp:
 
 def main():
     root = tk.Tk()
-    app = PitchReplayApp(root)
-
-    def poll_completion():
-        # Resolve pending clip selections only after the worker has finished.
-        if not app.busy:
-            pending = getattr(app, "_pending_demo", None)
-            if pending:
-                app.clip, app.clip_path = pending
-                del app._pending_demo
-                app._update_match()
-            pending = getattr(app, "_pending_open", None)
-            if pending:
-                folder, _callback = pending
-                try:
-                    app.clip = load_clip(Path(folder))
-                    app.clip_path = Path(folder)
-                    app._update_match()
-                except Exception:
-                    pass
-                del app._pending_open
-        root.after(180, poll_completion)
-
-    root.after(180, poll_completion)
+    PitchReplayApp(root)
     root.mainloop()
 
 
