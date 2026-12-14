@@ -35,6 +35,10 @@ La ventana incluye:
 
 La opción **Anotar vídeo original** abre el vídeo en un editor fotograma a fotograma y requiere las dependencias opcionales de vídeo (extra `extract`, que incluye OpenCV). Permite avanzar y retroceder un fotograma, dibujar flechas, líneas, zonas y textos directamente sobre la imagen y asignar a cada anotación un intervalo temporal. Las posiciones se guardan normalizadas respecto al tamaño del vídeo en `video_annotations.json`, junto a la carpeta del análisis. Para conservar estas anotaciones al exportar, elige incluir el vídeo original anotado: el MP4 resultante muestra el vídeo anotado y la representación táctica en paralelo. La exportación lateral requiere el extra opcional de extracción y que la frecuencia de imagen del vídeo coincida con la del tracking. El MP4 generado actualmente no conserva la pista de audio original.
 
+## Secuencias animadas de jugadores y balón
+
+La opción **Secuencias de movimiento** permite crear elementos manuales (jugadores o balón) y colocar puntos clave sobre el campo en distintos fotogramas. Pitch Replay interpola linealmente las posiciones entre esos puntos y dibuja el recorrido y la posición animada en el visor y en el MP4 exportado. Cada secuencia puede tener nombre y color propios; se guarda en `movement_sequences.json` dentro de la carpeta del análisis. La animación es una anotación táctica manual, no un seguimiento automático ni una predicción de movimiento.
+
 ## Editor táctico
 
 Abre **Editor táctico** con un análisis guardado para dibujar sobre el terreno de juego. Incluye flechas de movimiento, líneas, zonas rectangulares y etiquetas de texto. Cada anotación tiene un intervalo temporal en segundos (desde/hasta), por lo que aparece únicamente durante ese tramo del replay. Las coordenadas se guardan en metros relativos al terreno de juego, en `annotations.json` dentro de la carpeta del análisis. Las anotaciones se muestran en el visor y se incorporan al MP4 exportado. Este editor dibuja sobre la representación táctica del campo; no modifica ni dibuja directamente sobre los píxeles del vídeo original.
