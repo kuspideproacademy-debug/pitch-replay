@@ -7,9 +7,10 @@ import queue
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .export import render_video
+from .importers import import_open_data
 from .renderer import RenderOptions
 from .stats import summary
 from .synthetic import synthetic_clip
@@ -73,6 +74,7 @@ class PitchReplayApp:
         buttons = [
             ("Crear demostración", self.create_demo),
             ("Abrir análisis", self.open_clip),
+            ("Importar datos abiertos", self.import_data),
             ("Calibrar vídeo", self.calibrate_video),
             ("Extraer tracking", self.extract_video),
             ("Reproducir partido", self.play_clip),
@@ -184,6 +186,41 @@ class PitchReplayApp:
             completed,
         )
 
+    def import_data(self):
+        provider = simpledialog.askstring(
+            "Proveedor", "Escribe metrica o skillcorner:", initialvalue="metrica", parent=self.root
+        )
+        if provider is None:
+            return
+        provider = provider.strip().lower()
+        if provider not in ("metrica", "skillcorner"):
+            messagebox.showwarning("Proveedor no válido", "Usa metrica o skillcorner.", parent=self.root)
+            return
+        identifier = simpledialog.askstring("ID del partido", "Introduce el ID público del partido:", parent=self.root)
+        if not identifier:
+            return
+        start_s = simpledialog.askfloat("Inicio", "Segundo inicial:", initialvalue=0.0, minvalue=0.0, parent=self.root)
+        if start_s is None:
+            return
+        end_s = simpledialog.askfloat("Final", "Segundo final:", initialvalue=60.0, minvalue=0.01, parent=self.root)
+        if end_s is None:
+            return
+        if end_s <= start_s:
+            messagebox.showwarning("Intervalo no válido", "El final debe ser posterior al inicio.", parent=self.root)
+            return
+        parent = filedialog.askdirectory(title="Dónde guardar el partido importado", parent=self.root)
+        if not parent:
+            return
+        destination = Path(parent) / ("pitch-replay-" + provider + "-" + identifier.strip())
+        def task():
+            clip = import_open_data(provider, identifier.strip(), start_s, end_s)
+            save_clip(clip, destination)
+            return clip
+        def completed(clip):
+            self.clip = clip
+            self.clip_path = destination
+            self._update_match()
+        self._run_background(task, "Partido importado en " + str(destination), completed)
     def calibrate_video(self):
         video = filedialog.askopenfilename(
             title="Selecciona el vídeo del partido",
