@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import queue
 import threading
@@ -350,6 +351,96 @@ class PitchReplayApp:
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
         temporary.replace(path)
 
+    def export_players_csv(self):
+        if not self._require_clip() or self.clip_path is None:
+            return
+        output = filedialog.asksaveasfilename(
+            title="Exportar plantilla de jugadores",
+            parent=self.root,
+            defaultextension=".csv",
+            filetypes=[("CSV", "*.csv")],
+            initialfile="plantilla-jugadores.csv",
+        )
+        if not output:
+            return
+        roles = {
+            "home": self.clip.meta.home.name, "away": self.clip.meta.away.name,
+            "referee": "Árbitro", "unknown": "Otros",
+        }
+        try:
+            with Path(output).open("w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=("track_id", "equipo_rol", "dorsal", "nombre"))
+                writer.writeheader()
+                for track_id, item in summary(self.clip)["tracks"].items():
+                    identity = self.player_identities.get(str(track_id), {})
+                    writer.writerow({
+                        "track_id": str(track_id),
+                        "equipo_rol": roles.get(item["role"], item["role"]),
+                        "dorsal": identity.get("number", ""),
+                        "nombre": identity.get("name", ""),
+                    })
+            self._set_status(f"Plantilla CSV exportada: {output}")
+            messagebox.showinfo(
+                "Plantilla exportada",
+                "Edita las columnas dorsal y nombre en una hoja de cálculo y vuelve a importarla. No cambies track_id.",
+                parent=self.root,
+            )
+        except OSError as exc:
+            messagebox.showerror("No se pudo exportar", str(exc), parent=self.root)
+
+    def import_players_csv(self):
+        if not self._require_clip() or self.clip_path is None:
+            return
+        source = filedialog.askopenfilename(
+            title="Importar plantilla de jugadores",
+            parent=self.root,
+            filetypes=[("CSV", "*.csv"), ("Todos", "*.*")],
+        )
+        if not source:
+            return
+        valid_ids = {str(track_id) for track_id in summary(self.clip)["tracks"]}
+        updates = {}
+        try:
+            with Path(source).open("r", newline="", encoding="utf-8-sig") as handle:
+                reader = csv.DictReader(handle)
+                required = {"track_id", "dorsal", "nombre"}
+                if reader.fieldnames is None or not required.issubset(set(reader.fieldnames)):
+                    raise ValueError("El CSV debe incluir las columnas track_id, dorsal y nombre.")
+                for line_number, row in enumerate(reader, start=2):
+                    track_id = (row.get("track_id") or "").strip()
+                    if not track_id:
+                        continue
+                    if track_id not in valid_ids:
+                        raise ValueError(f"El track_id '{track_id}' de la fila {line_number} no pertenece a este análisis.")
+                    if track_id in updates:
+                        raise ValueError(f"El track_id '{track_id}' está repetido en la fila {line_number}.")
+                    name = (row.get("nombre") or "").strip()
+                    number = (row.get("dorsal") or "").strip()
+                    updates[track_id] = {"name": name, "number": number} if name or number else None
+            if not updates:
+                raise ValueError("El CSV no contiene asignaciones para importar.")
+            merged = dict(self.player_identities)
+            for track_id, identity in updates.items():
+                if identity is None:
+                    merged.pop(track_id, None)
+                else:
+                    merged[track_id] = identity
+            previous = self.player_identities
+            self.player_identities = merged
+            try:
+                self._save_player_identities()
+            except Exception:
+                self.player_identities = previous
+                raise
+            self._set_status(f"Se han importado {len(updates)} filas de identificación.")
+            messagebox.showinfo(
+                "Importación completada",
+                f"Se han aplicado {len(updates)} filas. Las filas omitidas no han cambiado.",
+                parent=self.root,
+            )
+        except (OSError, UnicodeError, csv.Error, ValueError) as exc:
+            messagebox.showerror("No se pudo importar el CSV", str(exc), parent=self.root)
+
     def manage_players(self):
         if not self._require_clip():
             return
@@ -424,6 +515,8 @@ class PitchReplayApp:
             buttons.pack(fill="x", pady=(10, 0))
             ttk.Button(buttons, text="Asignar / editar", command=edit_selected).pack(side="left")
             ttk.Button(buttons, text="Quitar asignación", command=remove_selected).pack(side="left", padx=8)
+            ttk.Button(buttons, text="Importar CSV", command=self.import_players_csv).pack(side="left", padx=8)
+            ttk.Button(buttons, text="Exportar CSV", command=self.export_players_csv).pack(side="left")
             ttk.Button(buttons, text="Cerrar", command=window.destroy).pack(side="right")
             refresh()
         except Exception as exc:
