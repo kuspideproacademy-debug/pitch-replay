@@ -22,23 +22,33 @@ def _ffmpeg_executable() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def _draw_video_annotations(image, annotations, source_frame, source_width, source_height):
-    """Draw normalized image-space annotations on an RGB source frame."""
+def _draw_video_annotations(image, annotations, source_frame):
+    """Draw validated normalized image-space annotations on an RGB source frame."""
     import cv2
+    import math
 
     for item in annotations or []:
-        if not (item.get("start_frame", 0) <= source_frame <= item.get("end_frame", -1)):
+        if not isinstance(item, dict):
             continue
         try:
-            x1 = round(float(item["x1"]) * image.shape[1])
-            y1 = round(float(item["y1"]) * image.shape[0])
-            x2 = round(float(item["x2"]) * image.shape[1])
-            y2 = round(float(item["y2"]) * image.shape[0])
+            start_frame = int(item.get("start_frame", 0))
+            end_frame = int(item.get("end_frame", -1))
+            if start_frame < 0 or end_frame < start_frame:
+                continue
+            if not start_frame <= source_frame <= end_frame:
+                continue
+            values = [float(item[key]) for key in ("x1", "y1", "x2", "y2")]
+            if any(not math.isfinite(value) or not 0 <= value <= 1 for value in values):
+                continue
+            x1 = round(values[0] * (image.shape[1] - 1))
+            y1 = round(values[1] * (image.shape[0] - 1))
+            x2 = round(values[2] * (image.shape[1] - 1))
+            y2 = round(values[3] * (image.shape[0] - 1))
             hex_colour = item.get("colour", "#FFD166")
-            if len(hex_colour) != 7 or not hex_colour.startswith("#"):
+            if not isinstance(hex_colour, str) or len(hex_colour) != 7 or not hex_colour.startswith("#"):
                 continue
             colour = tuple(int(hex_colour[i:i+2], 16) for i in (1, 3, 5))
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
         kind = item.get("type")
         if kind == "arrow":
@@ -194,7 +204,7 @@ def render_video(
                     renderer.colours,
                     opts.label_mode == "id",
                 )
-            _draw_video_annotations(annotated, video_annotations, reader.first + frame, reader.info.width, reader.info.height)
+            _draw_video_annotations(annotated, video_annotations, reader.first + frame)
             canvas = np.zeros((opts.height, opts.width, 3), np.uint8)
             x, y = (left_width - w) // 2, (opts.height - h) // 2
             canvas[y : y + h, x : x + w] = annotated
