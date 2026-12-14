@@ -65,7 +65,7 @@ Se empaqueta en modo carpeta (onedir) para incluir las bibliotecas nativas. Dist
 
 ## Interpretación de las estadísticas individuales
 
-La tabla identifica cada trayectoria mediante el ID del track. No asigna nombres ni dorsales automáticamente. La herramienta **Identificar jugadores** permite introducir manualmente nombre y dorsal para cada ID; esta información complementaria se guarda en `players.json` y no modifica `match.json` ni `frames.parquet`. La asociación es específica de ese clip y no garantiza que el mismo ID represente al mismo futbolista en otro partido. Las velocidades y distancias se calculan a partir de muestras observadas y tramos válidos; los resultados pueden quedar incompletos si hay oclusiones, cambios de cámara o tracking parcial. No deben interpretarse como mediciones GPS.
+La tabla identifica cada trayectoria mediante el ID del track. No asigna nombres ni dorsales automáticamente. La herramienta **Identificar jugadores** permite introducir manualmente nombre y dorsal para cada ID; esta información complementaria se guarda en `players.json` y no modifica `match.json` ni `frames.parquet`. La asociación es específica de ese clip y no garantiza que el mismo ID represente al mismo futbolista en otro partido. Las velocidades y distancias se calculan a partir de muestras observadas y tramos válidos; los resultados pueden quedar incompletos si hay oclusiones, cambios de cámara o tracking parcial. No deben interpretarse como mediciones GPS. Cuando se asignan manualmente, los nombres y dorsales también se muestran en las etiquetas del visor y en las exportaciones MP4 normales; el modo de velocidad conserva las etiquetas de velocidad.
 
 ## Controles del visor
 
