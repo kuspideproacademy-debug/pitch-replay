@@ -544,7 +544,7 @@ class PitchReplayApp:
         clip = self.clip
         destination = Path(output)
         self._run_background(
-            lambda: render_video(clip, destination, RenderOptions()),
+            lambda: render_video(clip, destination, RenderOptions(), player_identities=self.player_identities),
             f"Vídeo exportado: {destination}",
         )
 
