@@ -31,6 +31,7 @@ class PitchReplayApp:
         self.player_identities: dict[str, dict[str, str]] = {}
         self.tactical_annotations: list[dict] = []
         self.video_annotations: dict = {}
+        self.movement_sequences: list[dict] = []
         self.video_path: Path | None = None
         self.calibration_path: Path | None = None
         self.events: queue.Queue = queue.Queue()
@@ -326,7 +327,7 @@ class PitchReplayApp:
             return
         self._set_status("Reproduciendo. Cierra la ventana del visor para volver.")
         try:
-            run_viewer(self.clip, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations)
+            run_viewer(self.clip, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations, movement_sequences=self.movement_sequences)
             self._set_status("Reproducción finalizada.")
         except Exception as exc:
             messagebox.showerror("Error de reproducción", str(exc), parent=self.root)
@@ -336,6 +337,7 @@ class PitchReplayApp:
         self.player_identities = {}
         self.tactical_annotations = []
         self.video_annotations = {}
+        self.movement_sequences = []
         if self.clip_path is None:
             return
 
@@ -366,6 +368,17 @@ class PitchReplayApp:
                 self.video_annotations = payload
             except (OSError, ValueError, TypeError) as exc:
                 messagebox.showwarning("Anotaciones de vídeo no cargadas", str(exc), parent=self.root)
+
+        sequence_path = self.clip_path / "movement_sequences.json"
+        if sequence_path.exists():
+            try:
+                from .sequences import validate_sequences
+                payload = json.loads(sequence_path.read_text(encoding="utf-8"))
+                if payload.get("version") != 1 or not isinstance(payload.get("sequences"), list):
+                    raise ValueError("Formato de movement_sequences.json no compatible.")
+                self.movement_sequences = validate_sequences(payload["sequences"], self.clip.meta.n_frames)
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                messagebox.showwarning("Secuencias de movimiento no cargadas", str(exc), parent=self.root)
 
         annotation_path = self.clip_path / "annotations.json"
         if annotation_path.exists():
@@ -959,7 +972,7 @@ class PitchReplayApp:
             return
         options = RenderOptions(width=3840, height=1080) if include_source else RenderOptions()
         self._run_background(
-            lambda: render_video(clip, destination, options, side_by_side=include_source, video=source if include_source else None, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations, video_annotations=self.video_annotations.get("annotations", []) if include_source else None),
+            lambda: render_video(clip, destination, options, side_by_side=include_source, video=source if include_source else None, player_identities=self.player_identities, tactical_annotations=self.tactical_annotations, video_annotations=self.video_annotations.get("annotations", []) if include_source else None, movement_sequences=self.movement_sequences),
             f"Vídeo exportado: {destination}",
         )
 
