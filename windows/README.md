@@ -65,6 +65,16 @@ uv pip install --python .venv\Scripts\python.exe -e ".[extract]"
 
 La extracción utiliza el detector RF-DETR configurado por el proyecto y puede descargar pesos de modelo durante el primer uso. Se recomienda probar primero con un vídeo corto, continuo y con una vista amplia del terreno. Revisa y corrige la calibración antes de interpretar las posiciones.
 
+## Crear un acceso directo en el escritorio
+
+Después de instalar Pitch Replay o generar el ejecutable, abre la carpeta `windows` y haz doble clic en `crear_acceso_directo.bat`. El asistente crea **Pitch Replay.lnk** en el escritorio de Windows. Si ya existe `dist\PitchReplay\PitchReplay.exe`, el acceso directo abre esa versión; si no, utiliza el Python del entorno virtual `.venv`. Si todavía no has instalado ni compilado la aplicación, ejecuta primero `build_windows.ps1`.
+
+También puedes crear el acceso directo desde PowerShell:
+
+~~~powershell
+.\windows\create_desktop_shortcut.ps1
+~~~
+
 ## Crear el ejecutable de Windows
 
 Desde PowerShell, en la raíz del repositorio:
