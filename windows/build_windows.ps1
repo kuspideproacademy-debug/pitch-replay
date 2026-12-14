@@ -14,17 +14,10 @@ if (-not (Test-Path $Python)) {
 
 uv pip install --python $Python -e . pyinstaller
 $PyInstaller = Join-Path $RepoRoot ".venv\Scripts\pyinstaller.exe"
-& $PyInstaller --noconfirm --clean --name PitchReplay --console `
-    --paths (Join-Path $RepoRoot "src") `
-    --collect-all pygame `
-    --collect-all skia `
-    --collect-all kloppy `
-    --collect-all pyarrow `
-    --collect-all imageio_ffmpeg `
-    (Join-Path $PSScriptRoot "build_entrypoint.py")
+& $PyInstaller --noconfirm --clean --name PitchReplay --windowed --paths (Join-Path $RepoRoot "src") --collect-all pygame --collect-all skia --collect-all kloppy --collect-all pyarrow --collect-all imageio_ffmpeg (Join-Path $PSScriptRoot "gui_entrypoint.py")
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller ha terminado con el código $LASTEXITCODE."
 }
 
-Write-Host "\nBuild completada. Ejecutable: $RepoRoot\dist\PitchReplay\PitchReplay.exe"
-Write-Host "Prueba primero: .\dist\PitchReplay\PitchReplay.exe demo --offline"
+Write-Host "Build completada. Ejecutable: $RepoRoot\dist\PitchReplay\PitchReplay.exe"
+Write-Host "Abre el ejecutable para iniciar Pitch Replay."
