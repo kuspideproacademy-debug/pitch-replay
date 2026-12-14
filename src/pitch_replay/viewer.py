@@ -11,13 +11,14 @@ def run_viewer(
     clip: Clip, opts: RenderOptions | None = None, max_frames: int | None = None,
     player_identities: dict | None = None,
     tactical_annotations: list[dict] | None = None,
+    movement_sequences: list[dict] | None = None,
 ) -> None:
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     import pygame
 
     opts = opts if opts is not None else RenderOptions()
     playback = Playback(clip.meta.n_frames, clip.meta.fps)
-    renderer = Renderer(clip, player_identities=player_identities, tactical_annotations=tactical_annotations)
+    renderer = Renderer(clip, player_identities=player_identities, tactical_annotations=tactical_annotations, movement_sequences=movement_sequences)
     pygame.display.init()
     try:
         screen = pygame.display.set_mode((opts.width, opts.height), pygame.RESIZABLE)
