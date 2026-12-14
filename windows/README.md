@@ -29,7 +29,11 @@ La ventana incluye:
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
 - **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo. También permite exportar una plantilla CSV para completar nombres y dorsales en una hoja de cálculo e importarla de nuevo. Permite además asignar al track seleccionado un jugador de una plantilla de equipo reutilizable.
 - **Ver estadísticas:** presenta un resumen colectivo y una tabla filtrable por equipo con distancia, velocidades, sprints y porcentaje de muestras observadas; permite seleccionar cada track para ver sus métricas.
-- **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
+- **Exportar vídeo MP4:** genera un vídeo del campo y del tracking. Incluye las anotaciones tácticas guardadas para cada intervalo de fotogramas.
+
+## Editor táctico
+
+Abre **Editor táctico** con un análisis guardado para dibujar sobre el terreno de juego. Incluye flechas de movimiento, líneas, zonas rectangulares y etiquetas de texto. Cada anotación tiene un intervalo temporal en segundos (desde/hasta), por lo que aparece únicamente durante ese tramo del replay. Las coordenadas se guardan en metros relativos al terreno de juego, en `annotations.json` dentro de la carpeta del análisis. Las anotaciones se muestran en el visor y se incorporan al MP4 exportado. Este editor dibuja sobre la representación táctica del campo; no modifica ni dibuja directamente sobre los píxeles del vídeo original.
 
 ## Plantillas reutilizables de equipos
 
