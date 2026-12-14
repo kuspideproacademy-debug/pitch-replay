@@ -27,9 +27,13 @@ La ventana incluye:
 - **Calibrar vídeo:** abre el asistente para marcar referencias del terreno de juego y guardar la calibración.
 - **Extraer tracking:** procesa el vídeo calibrado y carga el resultado para analizarlo.
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
-- **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo.
+- **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo. También permite exportar una plantilla CSV para completar nombres y dorsales en una hoja de cálculo e importarla de nuevo.
 - **Ver estadísticas:** presenta un resumen colectivo y una tabla filtrable por equipo con distancia, velocidades, sprints y porcentaje de muestras observadas; permite seleccionar cada track para ver sus métricas.
 - **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
+
+## Plantilla de jugadores CSV
+
+Desde **Identificar jugadores**, utiliza **Exportar CSV** para crear una plantilla con los IDs de trayectoria y el equipo/rol. Completa las columnas `nombre` y `dorsal` en Excel o una hoja de cálculo y utiliza **Importar CSV**. Conserva la columna `track_id` sin modificar: cada ID debe pertenecer al análisis abierto. La importación valida IDs desconocidos y duplicados antes de guardar. Las filas incluidas actualizan sus asignaciones; las filas omitidas mantienen lo que ya tenían, y una fila con nombre y dorsal vacíos elimina la asignación de ese track. El archivo se guarda en `players.json`, igual que las ediciones manuales.
 
 ## Importación de datos abiertos
 
