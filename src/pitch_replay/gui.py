@@ -484,7 +484,9 @@ class PitchReplayApp:
             records = []
             for track_id, item in data["tracks"].items():
                 role = item["role"]
-                record = {"id": track_id, "role": role, "team": roles.get(role, role), "stats": item}
+                identity = self.player_identities.get(str(track_id), {})
+                identity_label = ("#" + identity.get("number", "") + " " if identity.get("number") else "") + identity.get("name", "")
+                record = {"id": track_id, "role": role, "team": roles.get(role, role), "stats": item, "identity": identity_label.strip()}
                 records.append(record)
             def refresh(*_):
                 for row in table.get_children():
@@ -497,7 +499,7 @@ class PitchReplayApp:
                     top = item["top_speed_smoothed_mps"]
                     mean = item["mean_speed_mps"]
                     table.insert("", "end", iid=record["id"], values=(
-                        record["id"], record["team"], f"{item['distance_m']:.1f}",
+                        (record["id"] + " · " + record["identity"]) if record["identity"] else record["id"], record["team"], f"{item['distance_m']:.1f}",
                         f"{top * 3.6:.1f}" if top is not None else "—",
                         f"{mean * 3.6:.1f}" if mean is not None else "—",
                         item["sprints"], f"{item['observed_frames'] / total_frames:.0%}",
