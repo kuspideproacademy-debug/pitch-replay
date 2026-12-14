@@ -32,6 +32,7 @@ markers = ["models: runs downloaded model weights (opt in)", "network: downloads
 
 [project.scripts]
 pitch-replay = "pitch_replay.cli:main"
+pitch-replay-desktop = "pitch_replay.gui:main"
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
