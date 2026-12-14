@@ -1,4 +1,4 @@
-"""Spanish desktop interface for Pitch Replay's existing tracking workflow."""
+"""Spanish desktop interface for Pitch Replay's tracking and video workflows."""
 
 from __future__ import annotations
 
@@ -21,10 +21,12 @@ class PitchReplayApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Pitch Replay | Análisis de fútbol")
-        self.root.geometry("760x520")
-        self.root.minsize(650, 440)
+        self.root.geometry("800x590")
+        self.root.minsize(680, 500)
         self.clip = None
         self.clip_path: Path | None = None
+        self.video_path: Path | None = None
+        self.calibration_path: Path | None = None
         self.events: queue.Queue = queue.Queue()
         self.busy = False
 
@@ -49,20 +51,20 @@ class PitchReplayApp:
         ttk.Label(outer, text="PITCH REPLAY", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             outer,
-            text="Herramienta de análisis y visualización de tracking futbolístico",
+            text="Análisis, visualización y preparación de vídeo futbolístico",
             style="Sub.TLabel",
-        ).pack(anchor="w", pady=(2, 20))
+        ).pack(anchor="w", pady=(2, 18))
 
         current = ttk.LabelFrame(outer, text="Partido seleccionado", padding=14)
-        current.pack(fill="x", pady=(0, 18))
+        current.pack(fill="x", pady=(0, 14))
         self.match_label = ttk.Label(
-            current, text="Ningún partido cargado", wraplength=650
+            current, text="Ningún partido cargado", wraplength=700
         )
         self.match_label.pack(anchor="w")
         self.detail_label = ttk.Label(current, text="Abre un análisis o crea una demo.")
         self.detail_label.pack(anchor="w", pady=(5, 0))
 
-        actions = ttk.LabelFrame(outer, text="Herramientas", padding=14)
+        actions = ttk.LabelFrame(outer, text="Herramientas", padding=12)
         actions.pack(fill="both", expand=True)
         grid = ttk.Frame(actions)
         grid.pack(fill="both", expand=True)
@@ -71,19 +73,21 @@ class PitchReplayApp:
         buttons = [
             ("Crear demostración", self.create_demo),
             ("Abrir análisis", self.open_clip),
+            ("Calibrar vídeo", self.calibrate_video),
+            ("Extraer tracking", self.extract_video),
             ("Reproducir partido", self.play_clip),
             ("Ver estadísticas", self.show_stats),
             ("Exportar vídeo MP4", self.export_video),
         ]
         for index, (label, command) in enumerate(buttons):
             ttk.Button(grid, text=label, command=command, style="Action.TButton").grid(
-                row=index // 2, column=index % 2, sticky="ew", padx=6, pady=6
+                row=index // 2, column=index % 2, sticky="ew", padx=6, pady=5
             )
 
         self.progress = ttk.Progressbar(outer, mode="indeterminate")
-        self.progress.pack(fill="x", pady=(16, 5))
+        self.progress.pack(fill="x", pady=(14, 5))
         self.status = ttk.Label(
-            outer, text="Listo", style="Status.TLabel", wraplength=700
+            outer, text="Listo", style="Status.TLabel", wraplength=730
         )
         self.status.pack(anchor="w")
 
@@ -94,7 +98,7 @@ class PitchReplayApp:
         if self.clip is None:
             messagebox.showinfo(
                 "Selecciona un partido",
-                "Primero crea una demostración o abre una carpeta de análisis.",
+                "Primero crea una demostración, abre un análisis o extrae tracking.",
                 parent=self.root,
             )
             return False
@@ -180,12 +184,91 @@ class PitchReplayApp:
             completed,
         )
 
+    def calibrate_video(self):
+        video = filedialog.askopenfilename(
+            title="Selecciona el vídeo del partido",
+            parent=self.root,
+            filetypes=[("Vídeos", "*.mp4 *.mov *.mkv *.avi"), ("Todos", "*.*")],
+        )
+        if not video:
+            return
+        calibration = filedialog.asksaveasfilename(
+            title="Guardar calibración del campo",
+            parent=self.root,
+            defaultextension=".json",
+            filetypes=[("Archivo JSON", "*.json")],
+        )
+        if not calibration:
+            return
+        if self.busy:
+            return
+
+        # The calibration window uses Pygame and must run on Windows' main thread.
+        self.video_path = Path(video)
+        self._set_status("Abriendo calibración. Marca y confirma los puntos del campo.")
+        try:
+            from .cli import main as cli_main
+
+            code = cli_main(["calibrate", video, "-o", calibration])
+            if code != 0:
+                messagebox.showerror(
+                    "No se pudo calibrar",
+                    "La calibración no ha terminado. Comprueba que está instalado el extra de vídeo (extract).",
+                    parent=self.root,
+                )
+                self._set_status("Calibración no completada.")
+                return
+            self.calibration_path = Path(calibration)
+            self._set_status(f"Calibración guardada: {calibration}")
+        except Exception as exc:
+            messagebox.showerror("Error de calibración", str(exc), parent=self.root)
+            self._set_status("No se pudo calibrar el vídeo.")
+
+    def extract_video(self):
+        if self.video_path is None or self.calibration_path is None:
+            messagebox.showinfo(
+                "Falta la calibración",
+                "Primero utiliza Calibrar vídeo y guarda la calibración del campo.",
+                parent=self.root,
+            )
+            return
+        folder = filedialog.askdirectory(
+            title="Elige dónde guardar el tracking extraído", parent=self.root
+        )
+        if not folder:
+            return
+        destination = Path(folder) / f"{self.video_path.stem}-tracking"
+        video, calibration = self.video_path, self.calibration_path
+
+        def task():
+            from .cli import main as cli_main
+
+            code = cli_main(
+                ["extract", str(video), "-o", str(destination), "--calibration", str(calibration)]
+            )
+            if code != 0:
+                raise RuntimeError(
+                    "La extracción no ha terminado. Comprueba las dependencias opcionales, "
+                    "los pesos del detector y la calibración."
+                )
+            return load_clip(destination)
+
+        def completed(clip):
+            self.clip = clip
+            self.clip_path = destination
+            self._update_match()
+
+        self._run_background(
+            task,
+            f"Tracking extraído en {destination}",
+            completed,
+        )
+
     def play_clip(self):
         if not self._require_clip():
             return
         if self.busy:
             return
-        # Pygame owns the display loop; run it on the GUI/main thread on Windows.
         self._set_status("Reproduciendo. Cierra la ventana del visor para volver.")
         try:
             run_viewer(self.clip)
