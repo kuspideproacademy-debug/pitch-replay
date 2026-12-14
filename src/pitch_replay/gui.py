@@ -815,9 +815,15 @@ class PitchReplayApp:
             if not selected:
                 return
             source = Path(selected)
+        saved_video = self.video_annotations.get("video")
+        previous_annotations = self.video_annotations.get("annotations", [])
+        if saved_video and Path(saved_video).resolve() != source.resolve():
+            reuse = messagebox.askyesno("Vídeo diferente", "Las anotaciones guardadas pertenecen a otro archivo de vídeo. ¿Quieres reutilizarlas igualmente?", parent=self.root)
+            if not reuse:
+                previous_annotations = []
         try:
             from .video_tactical import VideoTacticalEditor
-            editor = VideoTacticalEditor(self.root, source, self.video_annotations.get("annotations", []))
+            editor = VideoTacticalEditor(self.root, source, previous_annotations)
             self.root.wait_window(editor.window)
             if editor.result is None:
                 return
