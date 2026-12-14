@@ -27,9 +27,13 @@ La ventana incluye:
 - **Calibrar vídeo:** abre el asistente para marcar referencias del terreno de juego y guardar la calibración.
 - **Extraer tracking:** procesa el vídeo calibrado y carga el resultado para analizarlo.
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
-- **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo. También permite exportar una plantilla CSV para completar nombres y dorsales en una hoja de cálculo e importarla de nuevo.
+- **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo. También permite exportar una plantilla CSV para completar nombres y dorsales en una hoja de cálculo e importarla de nuevo. Permite además asignar al track seleccionado un jugador de una plantilla de equipo reutilizable.
 - **Ver estadísticas:** presenta un resumen colectivo y una tabla filtrable por equipo con distancia, velocidades, sprints y porcentaje de muestras observadas; permite seleccionar cada track para ver sus métricas.
 - **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
+
+## Plantillas reutilizables de equipos
+
+La opción **Plantillas de equipos** permite crear equipos y mantener sus jugadores con nombre y dorsal. Estas plantillas se guardan fuera de la carpeta de cada partido, en `%APPDATA%\\PitchReplay\\rosters.json` en Windows, por lo que pueden reutilizarse en distintos análisis del mismo usuario de Windows. Desde **Identificar jugadores**, selecciona una trayectoria y pulsa **Asignar desde plantilla** para elegir el equipo y el jugador correspondiente. La asignación al track sigue siendo manual: Pitch Replay no reconoce automáticamente dorsales ni garantiza la identidad visual entre partidos. La plantilla global y las asignaciones específicas del análisis son datos separados.
 
 ## Plantilla de jugadores CSV
 
