@@ -23,11 +23,16 @@ La ventana incluye:
 
 - **Crear demostración:** genera un clip sintético sin descargar datos.
 - **Abrir análisis:** carga una carpeta que contenga match.json y los datos de tracking.
+- **Importar datos abiertos:** descarga un intervalo de un partido público de Metrica o SkillCorner a partir de su ID; requiere conexión a Internet.
 - **Calibrar vídeo:** abre el asistente para marcar referencias del terreno de juego y guardar la calibración.
 - **Extraer tracking:** procesa el vídeo calibrado y carga el resultado para analizarlo.
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
 - **Ver estadísticas:** muestra las métricas calculadas para los tracks disponibles.
 - **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
+
+## Importación de datos abiertos
+
+Selecciona Metrica o SkillCorner, introduce un ID de partido admitido por el catálogo público de Kloppy y define los segundos inicial y final. La importación requiere conexión a Internet y depende de que el proveedor mantenga disponible ese partido. El resultado se guarda como una carpeta de análisis compatible con el visor.
 
 ## Extracción desde vídeo
 
