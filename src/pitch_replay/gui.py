@@ -462,11 +462,11 @@ class PitchReplayApp:
             columns = ("track", "team", "distance", "top_speed", "mean_speed", "sprints", "observed")
             table = ttk.Treeview(outer, columns=columns, show="headings", selectmode="browse")
             headings = {
-                "track": "ID", "team": "Equipo/rol", "distance": "Distancia (m)",
+                "track": "Jugador / ID", "team": "Equipo/rol", "distance": "Distancia (m)",
                 "top_speed": "Vel. máx. (km/h)", "mean_speed": "Vel. media (km/h)",
                 "sprints": "Sprints", "observed": "Muestras válidas",
             }
-            widths = {"track": 65, "team": 145, "distance": 110, "top_speed": 130, "mean_speed": 130, "sprints": 75, "observed": 125}
+            widths = {"track": 190, "team": 145, "distance": 110, "top_speed": 130, "mean_speed": 130, "sprints": 75, "observed": 125}
             for column in columns:
                 table.heading(column, text=headings[column])
                 table.column(column, width=widths[column], anchor="center")
@@ -515,7 +515,7 @@ class PitchReplayApp:
                 top = item["top_speed_smoothed_mps"]
                 mean = item["mean_speed_mps"]
                 details.configure(text=(
-                    f"Track {record['id']} · {record['team']}  |  "
+                    f"{record['identity'] + ' · ' if record['identity'] else ''}Track {record['id']} · {record['team']}  |  "
                     f"Distancia: {item['distance_m']:.1f} m  |  "
                     f"Velocidad máxima suavizada: {top * 3.6:.1f} km/h  |  "
                     f"Velocidad media: {mean * 3.6:.1f} km/h  |  "
