@@ -224,6 +224,7 @@ class PitchReplayApp:
         def completed(clip):
             self.clip = clip
             self.clip_path = destination
+            self._load_player_identities()
             self._update_match()
         self._run_background(task, "Partido importado en " + str(destination), completed)
     def calibrate_video(self):
