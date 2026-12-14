@@ -27,6 +27,7 @@ La ventana incluye:
 - **Calibrar vídeo:** abre el asistente para marcar referencias del terreno de juego y guardar la calibración.
 - **Extraer tracking:** procesa el vídeo calibrado y carga el resultado para analizarlo.
 - **Reproducir partido:** abre el visor táctico con sus controles de teclado.
+- **Identificar jugadores:** permite asociar manualmente un ID de trayectoria con un nombre y dorsal; la asignación se guarda en `players.json` dentro de la carpeta del análisis y se recupera al volver a abrirlo.
 - **Ver estadísticas:** presenta un resumen colectivo y una tabla filtrable por equipo con distancia, velocidades, sprints y porcentaje de muestras observadas; permite seleccionar cada track para ver sus métricas.
 - **Exportar vídeo MP4:** genera un vídeo del campo y del tracking.
 
@@ -64,7 +65,7 @@ Se empaqueta en modo carpeta (onedir) para incluir las bibliotecas nativas. Dist
 
 ## Interpretación de las estadísticas individuales
 
-La tabla identifica cada trayectoria mediante el ID del track. No asigna nombres ni dorsales automáticamente. Las velocidades y distancias se calculan a partir de muestras observadas y tramos válidos; los resultados pueden quedar incompletos si hay oclusiones, cambios de cámara o tracking parcial. No deben interpretarse como mediciones GPS.
+La tabla identifica cada trayectoria mediante el ID del track. No asigna nombres ni dorsales automáticamente. La herramienta **Identificar jugadores** permite introducir manualmente nombre y dorsal para cada ID; esta información complementaria se guarda en `players.json` y no modifica `match.json` ni `frames.parquet`. La asociación es específica de ese clip y no garantiza que el mismo ID represente al mismo futbolista en otro partido. Las velocidades y distancias se calculan a partir de muestras observadas y tramos válidos; los resultados pueden quedar incompletos si hay oclusiones, cambios de cámara o tracking parcial. No deben interpretarse como mediciones GPS.
 
 ## Controles del visor
 
