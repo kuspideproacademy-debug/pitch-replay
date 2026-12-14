@@ -169,6 +169,7 @@ class PitchReplayApp:
         def completed(_result):
             self.clip = clip
             self.clip_path = destination
+            self.video_path = None
             self._load_player_identities()
             self._update_match()
 
@@ -188,6 +189,7 @@ class PitchReplayApp:
         def completed(clip):
             self.clip = clip
             self.clip_path = Path(folder)
+            self.video_path = Path(clip.meta.source_video) if clip.meta.source_video else None
             self._load_player_identities()
             self._update_match()
 
@@ -231,6 +233,7 @@ class PitchReplayApp:
         def completed(clip):
             self.clip = clip
             self.clip_path = destination
+            self.video_path = None
             self._load_player_identities()
             self._update_match()
         self._run_background(task, "Partido importado en " + str(destination), completed)
@@ -306,6 +309,7 @@ class PitchReplayApp:
         def completed(clip):
             self.clip = clip
             self.clip_path = destination
+            self.video_path = video
             self._load_player_identities()
             self._update_match()
 
